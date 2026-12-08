@@ -2,135 +2,126 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
-using UnityEngine.UIElements;
 using UnityEngine.SceneManagement;
+
 public class Player : MonoBehaviour
 {
-    private Vector3 moveDelta;
-    private RaycastHit2D hit;
     public double health;
-
+    [Range(0, 10f)] public float speed;
+    
+    [Header("Рывок (Dash)")]
     public float dashStartTime;
-    private float dashCooldown;
     public float dashSpeed;
     public float dashDuration;
+    private float dashCooldown;
 
-    private float shootCooldown;
-
-    private Rigidbody2D rb;
-    [Range(0, 10f)] public float speed;
-
+    [Header("Ссылки")]
+    public Animator animator;
     public GameObject respawnPoint;
 
-    public Animator animator;
+    private Rigidbody2D rb;
+    private Vector2 moveInput;
+    private float shootCooldown;
+    private bool isDashing = false;
 
     private void Start()
     {
-        rb=GetComponent<Rigidbody2D>();
+        rb = GetComponent<Rigidbody2D>();
+        // Отключаем гравитацию для вида сверху
+        if (rb != null) rb.gravityScale = 0f;
         dashCooldown = 0f;
-        shootCooldown= 0f;
+        shootCooldown = 0f;
     }
 
     void Update()
     {
-        moveDelta = new Vector3(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"), 0f);
+        Debug.Log("Ввод: " + Input.GetAxisRaw("Horizontal"));
+        // 1. Чтение ввода
+        moveInput = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
+        if (moveInput.magnitude > 1f) moveInput.Normalize();
 
-        animator.SetFloat("Move", Mathf.Abs(moveDelta.x));
-        animator.SetFloat("Move", Mathf.Abs(moveDelta.y));
-        animator.SetFloat("Move", Mathf.Abs(moveDelta.magnitude));
+        // 2. Анимация движения (с проверкой, чтобы не было ошибок)
+        if (animator != null)
+            animator.SetFloat("Move", moveInput.magnitude);
 
-        if ((Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1))&& shootCooldown<=0)
+        // 3. Логика стрельбы / магии
+        if ((Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1)) && shootCooldown <= 0)
         {
             StartCoroutine(AnimationCorutine());
             shootCooldown = 0.8f;
         }
-        shootCooldown-=Time.deltaTime;
-        
-        if (health<=0)
+        shootCooldown -= Time.deltaTime;
+
+        // 4. Смерть
+        if (health <= 0)
             Death();
-        dashCooldown-=Time.deltaTime;
-        if (Input.GetKey(KeyCode.LeftShift))
+
+        // 5. Рывок
+        dashCooldown -= Time.deltaTime;
+        if (Input.GetKeyDown(KeyCode.LeftShift))
             Dash();
-    }
-    private void Dash()
-    {
-
-        if (dashCooldown<=0)
-        {
-
-            dashCooldown = dashStartTime;
-            //Invoke(nameof(UnlockDash), 4f);
-            // rb.velocity = new Vector3(0, 0, 0);
-            //dashDirection = new Vector3(Random.Range(-1f, 1f), Random.Range(-1f, 1f), 0);
-            //Vector3 move = dashDirection * dashSpeed;
-
-            //foreach (GameObject wall in walls)
-            //    if (Vector3.Distance(wall.transform.position, transform.position) < maxDashLength)
-            //        return;
-            //Vector3 normalizedMoveDelta = moveDelta.normalized;
-            rb.linearVelocity = moveDelta.normalized*dashSpeed;
-            //StartCoroutine(DashCoroutine());
-            StartCoroutine(DashCoroutine());
-        }
-    }
-    private IEnumerator DashCoroutine()
-    {
-        yield return new WaitForSeconds(dashDuration);
-        StopCoroutine(DashCoroutine());
-        rb.linearVelocity = new Vector3(0, 0, 0);
-    }
-    IEnumerator AnimationCorutine()
-    {
-        animator.SetFloat("Magic", 1);
-        yield return new WaitForSeconds(0.7f);
-        animator.SetFloat("Magic", 0);
     }
 
     private void FixedUpdate()
     {
-        //Передача направление
-        float x = Input.GetAxisRaw("Horizontal");
-        float y = Input.GetAxisRaw("Vertical");
+        if (isDashing) return;
 
-        //Перемещение игрока
-        moveDelta = new Vector3(x, y, 0);
-        transform.rotation = Quaternion.Euler(0, 0, 0); //фиксит баг с поворотом. Можно будет попробовать переделать
-        if (moveDelta.magnitude > 1f)
-            moveDelta.Normalize();
-        transform.Translate(Time.deltaTime*speed*moveDelta);
+        // Банальное передвижение через физику
+        rb.linearVelocity = moveInput * speed;
 
-        //Поворот игрока за мышкой
-        Vector3 d = Camera.main.ScreenToWorldPoint(Input.mousePosition) - transform.position;
-        float z = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg - 90;
-        transform.rotation = Quaternion.Euler(0, 0, z);
+        // ПОВОРОТ ЗА МЫШКОЙ УДАЛЕН. 
+        // Игрок всегда смотрит прямо (или вправо, в зависимости от вашего спрайта).
+        transform.rotation = Quaternion.Euler(0, 0, 0);
+    }
+
+    private void Dash()
+    {
+        if (dashCooldown <= 0)
+        {
+            dashCooldown = dashStartTime;
+            StartCoroutine(DashCoroutine());
+        }
+    }
+
+    private IEnumerator DashCoroutine()
+    {
+        isDashing = true;
+        rb.linearVelocity = moveInput.normalized * dashSpeed;
+
+        yield return new WaitForSeconds(dashDuration);
+
+        isDashing = false;
+        rb.linearVelocity = Vector2.zero;
+    }
+
+    IEnumerator AnimationCorutine()
+    {
+        if (animator != null)
+        {
+            animator.SetFloat("Magic", 1);
+            yield return new WaitForSeconds(0.7f);
+            animator.SetFloat("Magic", 0);
+        }
     }
 
     private void OnCollisionEnter2D(Collision2D collision)
     {
         if (collision.collider.CompareTag("Enemy"))
         {
-            // Если столкнулись со стеной, останавливаемся
-            
-            GetComponent<Player>().GetComponent<Rigidbody2D>().linearVelocity = Vector3.zero;
-
+            rb.linearVelocity = Vector2.zero;
         }
-        
     }
 
     public void Death()
     {
-        //сюда анимацию смерти игрока
-        animator.SetFloat("Death", 2);
-        rb.simulated=false;
-        //GetComponent<Player>().GetComponent<CircleCollider2D>().enabled = false;
-        //Destroy(gameObject);
-        //SceneManager.LoadScene("Level1");
-        //Destroy(gameObject);
-        //SceneManager.LoadScene(SceneManager.GetActiveScene().name);
-        moveDelta = Vector3.zero;
-        transform.rotation = Quaternion.Euler(0, 0, 0);
+        if (animator != null)
+            animator.SetFloat("Death", 2);
+
+        rb.simulated = false;
+
         StartCoroutine(restoreAfterDeath());
     }
+
     private IEnumerator restoreAfterDeath()
     {
         yield return new WaitForSeconds(3.5f);

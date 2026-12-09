@@ -35,7 +35,7 @@ public class Player : MonoBehaviour
 
     void Update()
     {
-        Debug.Log("Ввод: " + Input.GetAxisRaw("Horizontal"));
+        
         // 1. Чтение ввода
         moveInput = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
         if (moveInput.magnitude > 1f) moveInput.Normalize();
